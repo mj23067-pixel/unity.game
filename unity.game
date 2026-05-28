@@ -1,0 +1,270 @@
+　　　　　　　　　　　　　　　//自キャラ
+
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+public class MariaScript : MonoBehaviour
+{
+    private Animator anim; //Animatorコンポーネント用の変数宣言
+    private CharacterController characon; //キャラコン用変数宣言←Startでセット
+    public Camera myCamera; //カメラオブジェクトを入れる変数宣言←Inspectorでセット
+    Vector3 vOffset; //キャラから見たカメラの相対座標
+    bool Z_SW = false;  //　Zキーが押されたかどうかを表すスイッチ
+
+    // Start is called before the first frame update
+    void Start()
+    {
+        anim = GetComponent<Animator>(); //Animatorコンポーネントを取得
+        characon = GetComponent<CharacterController>(); //キャラコンのコンポーネントを取得
+        vOffset = transform.position - myCamera.transform.position; //カメラ相対座標計算
+    }
+
+    // Update is called once per frame
+    void Update()
+    {
+        if (Input.GetKey(KeyCode.UpArrow) && Input.GetKey(KeyCode.LeftShift))
+        {
+            anim.SetBool("RunSW", true); //状態遷移パラメータRunをtrueにする
+            //transform.Translate(Vector3.forward * 0.004f); //キャラを前進させる
+            characon.Move(this.transform.forward * 0.028f);
+        }
+        else if (Input.GetKey(KeyCode.UpArrow))
+        {
+            anim.SetBool("WalkSW", true); //状態遷移パラメータWalkをtrueにする
+            //transform.Translate(Vector3.forward * 0.002f); //キャラを前進させる
+            characon.Move(this.transform.forward * 0.002f);
+        }
+        else if (Input.GetKey(KeyCode.Z))  // Zキーで剣を振る
+        {
+            anim.SetBool("CutSW", true); //状態遷移パラメータWalkをtrueにする
+            Z_SW = true; // Z_SWをオンにする
+        }
+        else
+        {
+            anim.SetBool("WalkSW", false); //状態遷移パラメータWalkをfalseにする
+            anim.SetBool("RunSW", false); //状態遷移パラメータRunをfalseにする
+            anim.SetBool("CutSW", false); //状態遷移パラメータWalkをtrueにする
+            Z_SW = false; // Z_SWをオフにする
+        }
+        if (Input.GetKey(KeyCode.RightArrow))
+        {
+            Vector3 v = new Vector3(0f, 0.2f, 0f); //キャラを右回転させる
+            transform.Rotate(v);
+            myCamera.transform.Rotate(v, Space.World); //カメラを右回転させる
+            vOffset = Quaternion.Euler(v) * vOffset; //vOffsetをvで回転させる
+        }
+        if (Input.GetKey(KeyCode.LeftArrow))
+        {
+            Vector3 v = new Vector3(0f, -0.2f, 0f); //キャラを左回転させる
+            transform.Rotate(v);
+            myCamera.transform.Rotate(v, Space.World); //カメラを左回転させる
+            vOffset = Quaternion.Euler(v) * vOffset; //vOffsetをvで回転させる
+        }
+        myCamera.transform.position = transform.position - vOffset; //カメラをキャラの真後ろに移動
+    }
+
+    void OnCollisionEnter(Collision collision) //剣がMinatsuに当たったとき
+    {
+        if (collision.gameObject.tag == "Minatsu" && Z_SW == true)
+        {
+            //Debug.Log("################ OnCollisionEnter Minatsu ################");
+            Destroy(collision.gameObject , 0.5f); //0.5秒後にMinatsuを消す           
+        }
+    }
+
+}
+
+　　　　　　　　　　　　　　　　　//敵キャラ
+
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.AI; //NavMeshで必須
+using UnityEngine.UI;
+
+[RequireComponent(typeof(UnityEngine.AI.NavMeshAgent))]    //必須コンポーネント指定
+
+public class Teki : MonoBehaviour
+{
+
+    public Transform target;  //敵キャラが追跡するターゲット（つまり自キャラ）
+    NavMeshAgent NMAgent;
+    Animator anim; //Animatorコンポーネント用の変数宣言←Startでセット
+    bool haittaSW = false; //判定エリアの中に入ったかどうかを表すスイッチ
+    bool syototsuSW = false; //衝突中スイッチ
+    Text lifeText; //ライフを表示するためのテキスト←Startでセット
+    static int life = 5;  //ライフの初期値を５にする
+
+
+    // Start is called before the first frame update
+    void Start()
+    {
+        GameObject w = GameObject.Find("Maria"); //Mariaゲームオブジェクトを取得
+        target = w.GetComponent<Transform>(); //Maria内のTransformコンポーネントを取得
+        NMAgent = GetComponent<NavMeshAgent>(); //NavMeshAgentコンポーネントを取得
+        anim = GetComponent<Animator>(); //Animatorコンポーネントを取得
+        NMAgent.updateRotation = false; //回転はコードを使って自前で行う
+        NMAgent.updatePosition = true;  //移動はNavMeshを使って自動で行う
+        lifeText = GameObject.Find("LifeText").GetComponent<Text>(); //Textコンポーネントを取得
+        lifeText.text = "♥♥♥♥♥";
+    }
+
+    // Update is called once per frame
+    void Update()
+    {
+        if (haittaSW == true && syototsuSW == false) //haittaSWがオンで、かつ、syototsuSWがオフの時、敵キャラ移動
+        {
+            NMAgent.isStopped = false; //NavMeshAgentの停止をオフにして歩かせる
+            NMAgent.SetDestination(target.position); //自キャラの位置をセット
+            //transform.LookAt(target.transform); //敵キャラが自キャラの方を瞬時に見る
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(target.position - transform.position), 0.03f);  //敵キャラが自キャラのほうをだんだん見る
+            anim.SetBool("RunSW", true); //状態遷移パラメータRunをtrueにする
+        }
+        else //haittaSWがオフ、または、syototsuSWがオンの時、敵キャラ停止
+        {
+            anim.SetBool("RunSW", false); //状態遷移パラメータRunをfalseにする
+            NMAgent.isStopped = true; //NavMeshAgentの停止をオンにして歩行を止める
+        }
+
+    }
+
+    void OnTriggerStay(Collider collision) //敵キャラの検出範囲内に自キャラが入ったとき
+    {
+        if (collision.gameObject.tag == "JiChara")
+        {
+            haittaSW = true;  //移動スイッチをオンにする
+            //Debug.Log("OnTriggerStay");
+        }
+    }
+
+    void OnTriggerExit(Collider collision) //敵キャラの検出範囲から自キャラが出たとき
+    {
+        if (collision.gameObject.tag == "JiChara")
+        {
+            haittaSW = false; //移動スイッチをオフにする
+            //Debug.Log("OnTriggerExit");
+        }
+    }
+
+    void OnCollisionEnter(Collision collision) //他のオブジェクトに衝突したとき
+    {
+        if (collision.gameObject.tag == "JiChara")
+        {
+            //Debug.Log("################ OnCollisionEnter ################");
+            syototsuSW = true; //衝突スイッチをオンにする。追跡エリアに入っていても衝突中はidoSWをtrueにしないため
+            life--; //ライフをひとつ減らす
+            lifeText.text = "";
+            for (int i = 1; i <= life; i++) //ライフを表示する
+            {
+                lifeText.text = lifeText.text + "♥";
+            }
+
+        }
+    }
+
+    void OnCollisionExit(Collision collision) //衝突から離れたとき
+    {
+        if (collision.gameObject.tag == "JiChara")
+        {
+            //Debug.Log("?????????? OnCollisionExit ??????????");
+            syototsuSW = false; //衝突スイッチをオフにする
+        }
+    }
+
+}
+
+　　　　　　　　　　　　　　//スタート画面からゲーム開始画面へ
+
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.SceneManagement;     //別のシーンを呼ぶときに必要
+
+
+public class Menu : MonoBehaviour
+{
+    static public bool gameStartSW;
+
+    // Start is called before the first frame update
+    void Start()
+    {
+        gameStartSW = false;
+    }
+
+    // Update is called once per frame
+    void Update()
+    {
+        
+    }
+
+    //ボタンが押されたら別のシーンを呼び出す
+    public void OnClickButton()
+    {
+        SceneManager.LoadScene("Main");    //Mainシーンを起動する
+    }
+
+}
+
+　　　　　　　　　　　　　　　//タイマー機能
+
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class TimerCount : MonoBehaviour  //空のオブジェクトにアタッチ
+{
+    Text CountText;
+    Text TimerText;
+    float timer;
+    //bool gameStartSWはMenu.csで定義と初期化
+
+    // Start is called before the first frame update
+    void Start()
+    {
+        CountText = GameObject.Find("CountText").GetComponent<Text>(); //Textコンポーネントを取得
+        TimerText = GameObject.Find("TimerText").GetComponent<Text>(); //Textコンポーネントを取得
+        StartCoroutine(CountdownCoroutine()); //カウントダウン・コルーチンの起動
+        timer = 60.0f;  //タイマーを初期化
+        TimerText.text = "Time:" + timer;
+    }
+
+    // Update is called once per frame
+    void Update()
+    {
+        if (Menu.gameStartSW == true)
+        {
+            timer -= Time.deltaTime;  //タイマーから経過時間を引く
+            TimerText.text = "Time:" + timer; //タイマーを表示
+        }
+    }
+
+    IEnumerator CountdownCoroutine() //カウントダウン・コルーチン
+    {
+        CountText.gameObject.SetActive(true); //CountTextを表示する
+
+        CountText.text = "3";
+        yield return new WaitForSeconds(1.0f);  //1秒待つ
+
+        CountText.text = "2";
+        yield return new WaitForSeconds(1.0f);  //1秒待つ
+
+        CountText.text = "1";
+        yield return new WaitForSeconds(1.0f);  //1秒待つ
+
+        CountText.text = "GO!";
+        yield return new WaitForSeconds(1.0f);  //1秒待つ
+
+        CountText.text = "";
+        CountText.gameObject.SetActive(false); //CountTextを非表示にする
+
+        Menu.gameStartSW = true; //タイマーをスタートさせる
+    }
+
+}
+
+
+
+
+
